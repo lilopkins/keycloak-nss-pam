@@ -1,6 +1,6 @@
 use std::{borrow::Cow, collections::HashMap, ffi::CString, panic};
 
-use common::{api::get_users, config, token};
+use common::{api::get_users, cache::User, config, token};
 use libnss::{
     interop::Response,
     libnss_passwd_hooks,
@@ -9,6 +9,7 @@ use libnss::{
 use reqwest::blocking::Client;
 
 mod cache;
+use cache::ToFromPasswd;
 mod to_passwd;
 use to_passwd::ToPasswd;
 mod uid;
@@ -43,7 +44,7 @@ impl PasswdHooks for KeycloakPasswd {
             );
 
             if let Some(cache) = cache::cache() {
-                let passwds: Vec<Passwd> = cache.user.iter().map(|u| u.clone().into()).collect();
+                let passwds: Vec<Passwd> = cache.user.iter().map(|u| u.as_passwd()).collect();
                 return Response::Success(passwds);
             }
 
@@ -78,7 +79,12 @@ impl PasswdHooks for KeycloakPasswd {
             })
             .collect::<Vec<_>>();
 
-        cache::update_cache(&passwds.iter().map(Into::into).collect::<Vec<_>>());
+        cache::update_cache(
+            &passwds
+                .iter()
+                .map(ToFromPasswd::from_passwd)
+                .collect::<Vec<_>>(),
+        );
         // SAFETY: just validated
         Response::Success(passwds)
     }
@@ -109,7 +115,7 @@ impl PasswdHooks for KeycloakPasswd {
             );
 
             if let Some(cache) = cache::cache() {
-                let passwds: Vec<Passwd> = cache.user.iter().map(|u| u.clone().into()).collect();
+                let passwds: Vec<Passwd> = cache.user.iter().map(|u| u.as_passwd()).collect();
                 if let Some(passwd) = passwds.iter().find(|p| p.uid == uid) {
                     return Response::Success(passwd.clone());
                 }
@@ -137,7 +143,7 @@ impl PasswdHooks for KeycloakPasswd {
         log(libc::LOG_DEBUG, format!("{user:?}"));
 
         let passwd = user.to_passwd(&config, uid);
-        cache::update_cache(&[(&passwd).into()]);
+        cache::update_cache(&[User::from_passwd(&passwd)]);
         Response::Success(passwd)
     }
 
@@ -167,7 +173,7 @@ impl PasswdHooks for KeycloakPasswd {
             );
 
             if let Some(cache) = cache::cache() {
-                let passwds: Vec<Passwd> = cache.user.iter().map(|u| u.clone().into()).collect();
+                let passwds: Vec<Passwd> = cache.user.iter().map(|u| u.as_passwd()).collect();
                 if let Some(passwd) = passwds.iter().find(|p| p.name == name) {
                     return Response::Success(passwd.clone());
                 }
@@ -247,7 +253,7 @@ impl PasswdHooks for KeycloakPasswd {
         };
 
         let passwd = user.to_passwd(&config, uid);
-        cache::update_cache(&[(&passwd).into()]);
+        cache::update_cache(&[User::from_passwd(&passwd)]);
         Response::Success(passwd)
     }
 }

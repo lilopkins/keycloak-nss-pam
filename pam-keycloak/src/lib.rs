@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
 };
 
-use common::{config, token::TokenResponse};
+use common::{cache::cache, config, token::TokenResponse};
 use copy_dir::copy_dir;
 use pamsm::{LogLvl, PamError, PamLibExt, PamMsgStyle, PamServiceModule, pam_module};
 use reqwest::blocking::Client;
@@ -23,9 +23,9 @@ const ENV_GID: &str = "KEYCLOAK_GID";
 const ENV_HOME: &str = "KEYCLOAK_HOME";
 
 macro_rules! debug {
-    ($pamh: ident, $args_arr: ident, $format_str: expr) => {
+    ($pamh: ident, $args_arr: ident, $($format_str: expr),*) => {
         if $args_arr.contains(&"debug".to_string()) {
-            let _ = $pamh.syslog(LogLvl::DEBUG, &format!($format_str));
+            let _ = $pamh.syslog(LogLvl::DEBUG, &format!($($format_str),*));
         }
     };
 }
@@ -49,18 +49,12 @@ impl PamServiceModule for PamKeycloak {
 
     fn setcred(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
         debug!(pamh, args, "setcred(flags = {flags:?}, args = {args:?})");
-        match pamh.retrieve_bytes(DATA_UUID) {
-            Ok(_uuid) => PamError::SUCCESS,
-            Err(_) => PamError::USER_UNKNOWN,
-        }
+        validate_user_is_keycloak(pamh, flags, args)
     }
 
     fn acct_mgmt(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
         debug!(pamh, args, "acct_mgmt(flags = {flags:?}, args = {args:?})");
-        match pamh.retrieve_bytes(DATA_UUID) {
-            Ok(_uuid) => PamError::SUCCESS,
-            Err(_) => PamError::USER_UNKNOWN,
-        }
+        validate_user_is_keycloak(pamh, flags, args)
     }
 
     fn open_session(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
@@ -138,6 +132,7 @@ impl PamServiceModule for PamKeycloak {
     }
 }
 
+/// Authenticate the user against the Keycloak API.
 fn authenticate(
     pamh: pamsm::Pam,
     _flags: pamsm::PamFlags,
@@ -261,6 +256,41 @@ fn authenticate(
     }
 
     Ok(PamError::SUCCESS)
+}
+
+/// Validate that user is signed in, either by stored PAM details, or
+/// falling back to UID.
+fn validate_user_is_keycloak(
+    pamh: pamsm::Pam,
+    _flags: pamsm::PamFlags,
+    args: Vec<String>,
+) -> PamError {
+    // TODO Consider checking in this function if the user still exists
+    //      on Keycloak.
+    match pamh.retrieve_bytes(DATA_UUID) {
+        Ok(uuid) => {
+            let sub = String::from_utf8_lossy(&uuid);
+            debug!(pamh, args, "subject = {sub}");
+            PamError::SUCCESS
+        }
+        Err(e) => {
+            if e == PamError::NO_MODULE_DATA {
+                // Check to see if current user is provided by this module.
+                let my_uid = unsafe { libc::getuid() };
+                debug!(pamh, args, "fallback method, I am {my_uid}");
+                // If so, we just need to check if the user still exists.
+                if let Some(cache) = cache()
+                    && cache.user.into_iter().any(|c| c.uid == my_uid)
+                {
+                    debug!(pamh, args, "found user in cache");
+                    return PamError::SUCCESS;
+                }
+                PamError::USER_UNKNOWN
+            } else {
+                PamError::USER_UNKNOWN
+            }
+        }
+    }
 }
 
 pam_module!(PamKeycloak);

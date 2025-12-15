@@ -1,27 +1,16 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
 use libnss::passwd::Passwd;
-use serde::{Deserialize, Serialize};
 
-const CACHE_PATH: &str = "/var/cache/auth_keycloak.toml";
+pub use common::cache::*;
 
-#[derive(Serialize, Deserialize, Default)]
-pub struct Cache {
-    pub user: Vec<User>,
+pub trait ToFromPasswd {
+    fn from_passwd(passwd: &Passwd) -> Self;
+    fn as_passwd(&self) -> Passwd;
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub struct User {
-    pub uid: libc::uid_t,
-    pub username: String,
-    pub name: String,
-    pub gid: libc::uid_t,
-    pub home_dir: String,
-    pub shell: String,
-}
-
-impl From<&Passwd> for User {
-    fn from(passwd: &Passwd) -> Self {
+impl ToFromPasswd for User {
+    fn from_passwd(passwd: &Passwd) -> Self {
         User {
             uid: passwd.uid,
             username: passwd.name.clone(),
@@ -31,27 +20,17 @@ impl From<&Passwd> for User {
             shell: passwd.shell.clone(),
         }
     }
-}
 
-impl From<User> for Passwd {
-    fn from(value: User) -> Self {
+    fn as_passwd(&self) -> Passwd {
         Passwd {
-            uid: value.uid,
-            gecos: value.name.clone(),
-            name: value.username.clone(),
-            gid: value.gid,
+            uid: self.uid,
+            gecos: self.name.clone(),
+            name: self.username.clone(),
+            gid: self.gid,
             passwd: "x".to_string(),
-            dir: value.home_dir.clone(),
-            shell: value.shell.clone(),
+            dir: self.home_dir.clone(),
+            shell: self.shell.clone(),
         }
-    }
-}
-
-pub fn cache() -> Option<Cache> {
-    if let Ok(data) = fs::read_to_string(CACHE_PATH) {
-        toml::from_str(&data).ok()
-    } else {
-        None
     }
 }
 
