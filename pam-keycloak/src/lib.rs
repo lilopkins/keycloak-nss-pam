@@ -22,6 +22,14 @@ const ENV_UID: &str = "KEYCLOAK_UID";
 const ENV_GID: &str = "KEYCLOAK_GID";
 const ENV_HOME: &str = "KEYCLOAK_HOME";
 
+macro_rules! debug {
+    ($pamh: ident, $args_arr: ident, $format_str: expr) => {
+        if $args_arr.contains(&"debug".to_string()) {
+            let _ = $pamh.syslog(LogLvl::DEBUG, &format!($format_str));
+        }
+    };
+}
+
 struct PamKeycloak;
 
 impl PamServiceModule for PamKeycloak {
@@ -30,26 +38,36 @@ impl PamServiceModule for PamKeycloak {
         flags: pamsm::PamFlags,
         args: Vec<String>,
     ) -> pamsm::PamError {
+        debug!(
+            pamh,
+            args, "authenticate(flags = {flags:?}, args = {args:?})"
+        );
         match authenticate(pamh, flags, args) {
             Ok(r) | Err(r) => r,
         }
     }
 
-    fn setcred(pamh: pamsm::Pam, _: pamsm::PamFlags, _: Vec<String>) -> PamError {
+    fn setcred(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
+        debug!(pamh, args, "setcred(flags = {flags:?}, args = {args:?})");
         match pamh.retrieve_bytes(DATA_UUID) {
             Ok(_uuid) => PamError::SUCCESS,
             Err(_) => PamError::USER_UNKNOWN,
         }
     }
 
-    fn acct_mgmt(pamh: pamsm::Pam, _: pamsm::PamFlags, _: Vec<String>) -> PamError {
+    fn acct_mgmt(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
+        debug!(pamh, args, "acct_mgmt(flags = {flags:?}, args = {args:?})");
         match pamh.retrieve_bytes(DATA_UUID) {
             Ok(_uuid) => PamError::SUCCESS,
             Err(_) => PamError::USER_UNKNOWN,
         }
     }
 
-    fn open_session(pamh: pamsm::Pam, _: pamsm::PamFlags, _: Vec<String>) -> PamError {
+    fn open_session(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
+        debug!(
+            pamh,
+            args, "open_session(flags = {flags:?}, args = {args:?})"
+        );
         if let Ok(Some(uid)) = pamh.getenv(ENV_UID) {
             let uid = uid.to_string_lossy().parse::<libc::uid_t>().unwrap();
             let gid = pamh
@@ -111,7 +129,11 @@ impl PamServiceModule for PamKeycloak {
         PamError::SUCCESS
     }
 
-    fn close_session(_: pamsm::Pam, _: pamsm::PamFlags, _: Vec<String>) -> PamError {
+    fn close_session(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
+        debug!(
+            pamh,
+            args, "close_session(flags = {flags:?}, args = {args:?})"
+        );
         PamError::SUCCESS
     }
 }
