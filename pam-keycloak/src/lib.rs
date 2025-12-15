@@ -1,3 +1,5 @@
+#![allow(unsafe_op_in_unsafe_fn, reason = "raised by macro pam_module!")]
+
 use std::{
     borrow::Cow,
     collections::HashMap,

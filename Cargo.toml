@@ -7,9 +7,16 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 publish = false
 license = "MIT"
 authors = [
     "Lily Hopkins <lily@hpkns.uk>",
 ]
+
+[workspace.dependencies]
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "http2", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.9"
