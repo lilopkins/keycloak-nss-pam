@@ -49,12 +49,18 @@ impl PamServiceModule for PamKeycloak {
 
     fn setcred(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
         debug!(pamh, args, "setcred(flags = {flags:?}, args = {args:?})");
-        validate_user_is_keycloak(pamh, flags, args)
+        match validate_user_is_keycloak(pamh, flags, args) {
+            Ok(e) => e,
+            Err(e) => e,
+        }
     }
 
     fn acct_mgmt(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
         debug!(pamh, args, "acct_mgmt(flags = {flags:?}, args = {args:?})");
-        validate_user_is_keycloak(pamh, flags, args)
+        match validate_user_is_keycloak(pamh, flags, args) {
+            Ok(e) => e,
+            Err(e) => e,
+        }
     }
 
     fn open_session(pamh: pamsm::Pam, flags: pamsm::PamFlags, args: Vec<String>) -> PamError {
@@ -153,7 +159,10 @@ fn authenticate(
     let users = common::api::get_users(&config, query, |v| {
         let _ = pamh.syslog(LogLvl::DEBUG, &v);
     })
-    .map_err(|_| PamError::AUTHINFO_UNAVAIL)?;
+    .map_err(|e| {
+        let _ = pamh.syslog(LogLvl::WARNING, &format!("{e:?}"));
+        PamError::AUTHINFO_UNAVAIL
+    })?;
     if users.len() != 1 {
         return Ok(PamError::USER_UNKNOWN);
     }
@@ -264,30 +273,33 @@ fn validate_user_is_keycloak(
     pamh: pamsm::Pam,
     _flags: pamsm::PamFlags,
     args: Vec<String>,
-) -> PamError {
+) -> Result<PamError, PamError> {
     // TODO Consider checking in this function if the user still exists
     //      on Keycloak.
     match pamh.retrieve_bytes(DATA_UUID) {
         Ok(uuid) => {
             let sub = String::from_utf8_lossy(&uuid);
             debug!(pamh, args, "subject = {sub}");
-            PamError::SUCCESS
+            Ok(PamError::SUCCESS)
         }
         Err(e) => {
             if e == PamError::NO_MODULE_DATA {
                 // Check to see if current user is provided by this module.
-                let my_uid = unsafe { libc::getuid() };
-                debug!(pamh, args, "fallback method, I am {my_uid}");
+                let my_username = pamh
+                    .get_cached_user()?
+                    .ok_or(PamError::USER_UNKNOWN)?
+                    .to_string_lossy();
+                debug!(pamh, args, "fallback method, I am {my_username}");
                 // If so, we just need to check if the user still exists.
                 if let Some(cache) = cache()
-                    && cache.user.into_iter().any(|c| c.uid == my_uid)
+                    && cache.user.into_iter().any(|c| c.username == my_username)
                 {
                     debug!(pamh, args, "found user in cache");
-                    return PamError::SUCCESS;
+                    return Ok(PamError::SUCCESS);
                 }
-                PamError::USER_UNKNOWN
+                Err(PamError::USER_UNKNOWN)
             } else {
-                PamError::USER_UNKNOWN
+                Err(PamError::USER_UNKNOWN)
             }
         }
     }

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use anyhow::{Context, anyhow};
 use reqwest::blocking::Client;
 use serde::Deserialize;
 
@@ -22,7 +23,7 @@ pub fn get_client_access_token(
     token_url: &str,
     client_id: &str,
     client_secret: &str,
-) -> Option<String> {
+) -> anyhow::Result<String> {
     let mut form_data = HashMap::new();
     form_data.insert("grant_type", "client_credentials");
 
@@ -32,12 +33,17 @@ pub fn get_client_access_token(
         .basic_auth(client_id, Some(client_secret))
         .form(&form_data)
         .send()
-        .ok()?
+        .context("Failed to get token")?
         .json::<TokenResponse>()
-        .ok()?;
+        .context("Failed to decode token response")?;
 
     match res {
-        TokenResponse::Success { access_token, .. } => Some(access_token),
-        _ => None,
+        TokenResponse::Success { access_token, .. } => Ok(access_token),
+        TokenResponse::Failure {
+            error,
+            error_description,
+        } => Err(anyhow!(
+            "Failed to get token: {error}: {error_description:?}"
+        )),
     }
 }
