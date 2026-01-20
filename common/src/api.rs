@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use anyhow::Context;
 use reqwest::blocking::Client;
 
 use crate::{api::types::UserRepresentation, config::Config, token};
@@ -8,14 +9,16 @@ pub fn get_users<T, F>(
     config: &Config,
     query_parameters: HashMap<&str, T>,
     debug_log: F,
-) -> Result<Vec<UserRepresentation>, Box<dyn std::error::Error>>
+) -> anyhow::Result<Vec<UserRepresentation>>
 where
     T: serde::Serialize + Sized,
     F: FnOnce(String),
 {
-    let token =
-        token::get_client_access_token(&config.token_url, &config.client_id, &config.client_secret)
-            .ok_or("")?;
+    let token = token::get_client_access_token(
+        &config.token_url,
+        &config.client_id,
+        &config.client_secret,
+    )?;
 
     let client = Client::new();
 
@@ -24,7 +27,8 @@ where
             .get(format!("{}/realms/{}/users", config.api_url, config.realm))
             .bearer_auth(&token)
             .query(&query_parameters)
-            .send()?;
+            .send()
+            .context("Failed to get user list")?;
         debug_log(res.text().unwrap());
     }
 
@@ -32,7 +36,8 @@ where
         .get(format!("{}/realms/{}/users", config.api_url, config.realm))
         .bearer_auth(token)
         .query(&query_parameters)
-        .send()?;
+        .send()
+        .context("Failed to get user list")?;
 
     Ok(res.json::<Vec<UserRepresentation>>()?)
 }

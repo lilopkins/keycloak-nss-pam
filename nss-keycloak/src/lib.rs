@@ -58,7 +58,7 @@ impl PasswdHooks for KeycloakPasswd {
 
         let res = get_users(&config, query, |v| log(libc::LOG_DEBUG, v));
         if let Err(e) = res {
-            log(libc::LOG_ERR, format!("Failed to get user: {e}"));
+            log(libc::LOG_ERR, format!("Failed to get user: {e:?}"));
             return Response::TryAgain;
         }
         let res = res.unwrap();
@@ -130,7 +130,7 @@ impl PasswdHooks for KeycloakPasswd {
 
         let res = get_users(&config, query, |v| log(libc::LOG_DEBUG, v));
         if let Err(e) = res {
-            log(libc::LOG_ERR, format!("Failed to get user: {e}"));
+            log(libc::LOG_ERR, format!("Failed to get user: {e:?}"));
             return Response::TryAgain;
         }
         let res = res.unwrap();
@@ -189,7 +189,7 @@ impl PasswdHooks for KeycloakPasswd {
 
         let res = get_users(&config, query, |v| log(libc::LOG_DEBUG, v));
         if let Err(e) = res {
-            log(libc::LOG_ERR, format!("Failed to get user: {e}"));
+            log(libc::LOG_ERR, format!("Failed to get user: {e:?}"));
             return Response::TryAgain;
         }
         let res = res.unwrap();
@@ -219,8 +219,7 @@ impl PasswdHooks for KeycloakPasswd {
                 &config.token_url,
                 &config.client_id,
                 &config.client_secret,
-            )
-            .ok_or("");
+            );
             if let Err(e) = token {
                 log(libc::LOG_ERR, format!("Failed to get token: {e}"));
                 return Response::TryAgain;

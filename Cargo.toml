@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 publish = false
 license = "MIT"
 authors = [
@@ -15,8 +15,9 @@ authors = [
 ]
 
 [workspace.dependencies]
+anyhow = "1.0"
 libc = "0.2"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "http2", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "default-tls", "form", "http2", "json", "query"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 toml = "0.9"
